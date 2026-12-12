@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -9,12 +10,23 @@ from app.schema import SCHEMA, VERSION
 class Store:
     def __init__(self, path):
         self.path = Path(path)
+        self._local = threading.local()
 
     def connect(self):
-        db = sqlite3.connect(self.path, isolation_level=None, timeout=4)
+        db = sqlite3.connect(self.path, isolation_level=None, timeout=4, check_same_thread=False)
         db.row_factory = sqlite3.Row
         db.execute("PRAGMA foreign_keys=ON")
         db.execute("PRAGMA busy_timeout=4000")
+        return db
+
+    def _shared(self):
+        db = getattr(self._local, "connection", None)
+        if db is None:
+            try:
+                db = self.connect()
+            except sqlite3.Error as error:
+                raise Unavailable("Database cannot be opened") from error
+            self._local.connection = db
         return db
 
     def initialize(self):
@@ -31,10 +43,7 @@ class Store:
 
     @contextmanager
     def transaction(self, write=False, prepare=False):
-        try:
-            db = self.connect()
-        except sqlite3.Error as error:
-            raise Unavailable("Database cannot be opened") from error
+        db = self._shared()
         try:
             if prepare:
                 db.execute("PRAGMA journal_mode=WAL")
@@ -47,8 +56,6 @@ class Store:
         except BaseException:
             db.rollback()
             raise
-        finally:
-            db.close()
 
     def check(self):
         with self.transaction() as db:

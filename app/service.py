@@ -1,4 +1,4 @@
-from app import deltas, feedback, inventory, journal, observability, policies, release_checks, releases
+from app import deltas, feedback, fulfillment, inventory, journal, observability, policies, release_checks, releases
 from app.access import Actor
 from app.db import Store
 from app.domain.contracts import COMMANDS, DEMOS, OTHER_POLICY, POLICY, PROFILE, RECORDS
@@ -104,6 +104,54 @@ class CatalogService:
                                {"result": {name: item for name, item in output.items() if name != "response"}})
                 return output
             return journal.once(db, actor.name, key, action, body, apply)
+
+    # ---- 找布单履约线：开单、补打回单、看样回执 ----
+
+    def open_fabric_order(self, actor, body, key):
+        actor.require("workflow")
+        body = object_value(body)
+        with self.store.transaction(write=True) as db:
+            def apply():
+                result = fulfillment.open_order(db, actor.name, body)
+                if result["created"]:
+                    journal.append(db, actor.name, "open_order", None,
+                                   {"order_no": result["order_no"], "created": True})
+                return result
+            return journal.once(db, actor.name, key, "open_order", body, apply)
+
+    def reprint_order(self, actor, body, key):
+        actor.require("workflow")
+        body = object_value(body)
+        with self.store.transaction(write=True) as db:
+            def apply():
+                result = fulfillment.reprint_receipt(db, actor.name, body)
+                journal.append(db, actor.name, "reprint_receipt", None,
+                               {"order_no": result["order_no"], "receipt_no": result["receipt_no"]})
+                return result
+            return journal.once(db, actor.name, key, "reprint_receipt", body, apply)
+
+    def record_sample(self, actor, body):
+        actor.require("workflow")
+        body = object_value(body)
+        with self.store.transaction(write=True) as db:
+            result = fulfillment.record_sample(db, actor.name, body)
+            journal.append(db, actor.name, "sample_receipt", None, result)
+            return result
+
+    def fabric_orders(self, actor):
+        actor.require("workflow")
+        with self.store.transaction() as db:
+            return {"orders": fulfillment.list_orders(db, actor.name),
+                    "order_count": fulfillment.order_count(db, actor.name)}
+
+    def fabric_order(self, actor, order_no):
+        actor.require("workflow")
+        with self.store.transaction() as db:
+            return fulfillment.get_order(db, actor.name, order_no)
+
+    def shift_order_count(self):
+        with self.store.transaction() as db:
+            return {"order_count": fulfillment.order_count(db)}
 
     def demo(self):
         self.seed()

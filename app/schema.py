@@ -1,4 +1,4 @@
-VERSION = 1
+VERSION = 2
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS documents (
@@ -76,7 +76,41 @@ CREATE TABLE IF NOT EXISTS responses (
     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (impression, item, event)
 );
+CREATE TABLE IF NOT EXISTS fulfillment_orders (
+    opener TEXT NOT NULL,
+    order_no TEXT NOT NULL,
+    bolt_id TEXT NOT NULL,
+    width_cm REAL NOT NULL,
+    length_m REAL NOT NULL,
+    start_minute INTEGER NOT NULL,
+    end_minute INTEGER NOT NULL,
+    seen_bolts TEXT NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (opener, order_no)
+);
+CREATE TABLE IF NOT EXISTS reprint_receipts (
+    receipt_no INTEGER PRIMARY KEY AUTOINCREMENT,
+    opener TEXT NOT NULL,
+    order_no TEXT NOT NULL,
+    bolt_id TEXT NOT NULL,
+    claimable INTEGER NOT NULL CHECK(claimable IN (0,1)),
+    bolt_withdrawn INTEGER NOT NULL CHECK(bolt_withdrawn IN (0,1)),
+    reason TEXT NOT NULL,
+    inventory_seq INTEGER NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (opener, order_no) REFERENCES fulfillment_orders(opener, order_no)
+);
+CREATE TABLE IF NOT EXISTS sample_receipts (
+    opener TEXT NOT NULL,
+    order_no TEXT NOT NULL,
+    bolt_id TEXT NOT NULL,
+    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (opener, order_no, bolt_id),
+    FOREIGN KEY (opener, order_no) REFERENCES fulfillment_orders(opener, order_no)
+);
 CREATE INDEX IF NOT EXISTS changes_by_document ON changes(document_id, change_no DESC);
 CREATE INDEX IF NOT EXISTS impression_actor ON impressions(actor, generation);
 CREATE INDEX IF NOT EXISTS journal_generation ON journal(generation, event DESC);
+CREATE INDEX IF NOT EXISTS reprint_orders ON reprint_receipts(opener, order_no, receipt_no);
+CREATE INDEX IF NOT EXISTS sample_orders ON sample_receipts(opener, order_no);
 """

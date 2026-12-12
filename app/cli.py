@@ -49,6 +49,8 @@ def command_handler(args, service, actor):
         return service.deltas(actor, args.after, args.ceiling, args.limit)
     if command == "audit":
         return {"events": service.events(actor, args.after)}
+    if command == "fabric-orders":
+        return service.fabric_orders(actor)
     if command == "measurements":
         return service.measurements(actor, args.generation)
     body = input_file(args.input)
@@ -58,6 +60,12 @@ def command_handler(args, service, actor):
         return service.preview(actor, body)
     if command == "feedback":
         return service.add_feedback(actor, body)
+    if command == "fabric-open":
+        return service.open_fabric_order(actor, body, args.key)
+    if command == "fabric-reprint":
+        return service.reprint_order(actor, body, args.key)
+    if command == "fabric-sample":
+        return service.record_sample(actor, body)
     return service.edit(actor, command, body, args.key)
 
 

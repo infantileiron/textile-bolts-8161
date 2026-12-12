@@ -17,8 +17,19 @@
 | POST | /v1/publish | revision、expected_generation、可选校验字段 |
 | POST | /v1/rollback | expected_generation、target_generation |
 | POST | /v1/operate | command、payload、expected_generation |
+| POST | /v1/fabric-orders | 开一张找布单（order_no、bolt_id、width_cm、length_m、start、end） |
+| POST | /v1/fabric-reprints | 按原单号 order_no 补打一张提货回单 |
+| POST | /v1/fabric-samples | 按原单登记师傅交回的看样回执（order_no、bolt_id） |
+| GET | /v1/fabric-orders | 本账号开出的找布单与班末单数 order_count |
+| GET | /v1/fabric-orders/{order_no} | 单张找布单详情、补打回单与看样回执 |
 | GET | /v1/audit | after |
 | GET | /v1/measurements | generation |
 
-变更请求需指定 Idempotency-Key。同账号使用相同键重放内容会读回原结果。换内容须换键。
+找布单与补打回单属于变更请求，须带 Idempotency-Key。同一开单人用同一原单号重试开单不新增找布单，
+班末单数按 `(opener, order_no)` 去重；两张单即使找同一种布也各算一张。
+补打回单只含一个卷号和它能否领取，卷号、领用状态与当时的库存序列号（inventory_seq）取自同一次库存快照：
+已撤卷绝不会被标成可领，同花色且尺寸、时段合适时改印在库替换卷，无合适卷时印原卷号但 claimable=false。
+看样回执只能登记该单初次给师傅看过的卷。
+
+其余变更请求也可指定 Idempotency-Key。同账号使用相同键重放内容会读回原结果。换内容须换键。
 输入错误、未授权、版本冲突分别返回 400、401/403、409。错误响应带 error 和 message。

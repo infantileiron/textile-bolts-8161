@@ -55,6 +55,13 @@ def dispatch_get(service, actor, path, query):
         return {"events": service.events(actor, query_integer(query, "after", 0))}
     if path == "/v1/measurements":
         return service.measurements(actor, query_integer(query, "generation"))
+    if path == "/v1/fabric-orders":
+        return service.fabric_orders(actor)
+    if path.startswith("/v1/fabric-orders/"):
+        order_no = path[len("/v1/fabric-orders/"):]
+        if "/" in order_no or not order_no:
+            raise Missing("No such endpoint")
+        return service.fabric_order(actor, order_no)
     raise Missing("No such endpoint")
 
 
@@ -65,6 +72,14 @@ def dispatch_post(service, actor, path, payload, key):
         return service.preview(actor, payload)
     if path == "/v1/feedback":
         return service.add_feedback(actor, payload)
+    if path in ("/v1/fabric-orders", "/v1/fabric-reprints"):
+        if not key:
+            raise BusinessError("Idempotency-Key is required for fabric order changes")
+        if path == "/v1/fabric-orders":
+            return service.open_fabric_order(actor, payload, key)
+        return service.reprint_order(actor, payload, key)
+    if path == "/v1/fabric-samples":
+        return service.record_sample(actor, payload)
     commands = {"ingest", "stage", "publish", "rollback", "operate"}
     prefix = "/v1/"
     if path.startswith(prefix) and path[len(prefix):] in commands:
